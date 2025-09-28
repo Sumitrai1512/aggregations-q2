@@ -1,0 +1,291 @@
+MongoDB Aggregation Queries for Customer-Orders Analysis
+========================================================
+
+DATASET:
+--------
+Collections: customers, orders
+Total Customers: 5
+Total Orders: 7
+Cities: New York, Los Angeles, Chicago, Houston, Seattle
+Products: Laptop, Phone, Headphones, Monitor, Keyboard, Tablet, Smartwatch
+
+COLLECTIONS DATA:
+================
+
+CUSTOMERS COLLECTION:
+{ "_id": "C1001", "name": "Alice", "city": "New York" }
+{ "_id": "C1002", "name": "Bob", "city": "Los Angeles" }
+{ "_id": "C1003", "name": "Charlie", "city": "Chicago" }
+{ "_id": "C1004", "name": "David", "city": "Houston" }
+{ "_id": "C1005", "name": "Eve", "city": "Seattle" }
+
+ORDERS COLLECTION:
+{ "_id": 1, "customerId": "C1001", "amount": 500, "product": "Laptop" }
+{ "_id": 2, "customerId": "C1002", "amount": 1200, "product": "Phone" }
+{ "_id": 3, "customerId": "C1001", "amount": 300, "product": "Headphones" }
+{ "_id": 4, "customerId": "C1003", "amount": 700, "product": "Monitor" }
+{ "_id": 5, "customerId": "C1004", "amount": 400, "product": "Keyboard" }
+{ "_id": 6, "customerId": "C1002", "amount": 800, "product": "Tablet" }
+{ "_id": 7, "customerId": "C1005", "amount": 900, "product": "Smartwatch" }
+
+QUERIES AND ANSWERS:
+===================
+
+1. Find the total amount spent by each customer
+-----------------------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: "$customerId",
+      totalAmount: { $sum: "$amount" },
+      orderCount: { $sum: 1 }
+    }
+  },
+  {
+    $lookup: {
+      from: "customers",
+      localField: "_id",
+      foreignField: "_id",
+      as: "customerInfo"
+    }
+  },
+  {
+    $unwind: "$customerInfo"
+  },
+  {
+    $project: {
+      _id: 1,
+      customerName: "$customerInfo.name",
+      city: "$customerInfo.city",
+      totalAmount: 1,
+      orderCount: 1
+    }
+  },
+  {
+    $sort: { totalAmount: -1 }
+  }
+]);
+
+RESULT:
+{ "_id": "C1002", "customerName": "Bob", "city": "Los Angeles", "totalAmount": 2000, "orderCount": 2 }
+{ "_id": "C1005", "customerName": "Eve", "city": "Seattle", "totalAmount": 900, "orderCount": 1 }
+{ "_id": "C1001", "customerName": "Alice", "city": "New York", "totalAmount": 800, "orderCount": 2 }
+{ "_id": "C1003", "customerName": "Charlie", "city": "Chicago", "totalAmount": 700, "orderCount": 1 }
+{ "_id": "C1004", "customerName": "David", "city": "Houston", "totalAmount": 400, "orderCount": 1 }
+
+
+2. Retrieve order details along with corresponding customer information
+-----------------------------------------------------------------------
+db.orders.aggregate([
+  {
+    $lookup: {
+      from: "customers",
+      localField: "customerId",
+      foreignField: "_id",
+      as: "customerDetails"
+    }
+  },
+  {
+    $unwind: "$customerDetails"
+  },
+  {
+    $project: {
+      orderId: "$_id",
+      customerId: 1,
+      customerName: "$customerDetails.name",
+      city: "$customerDetails.city",
+      product: 1,
+      amount: 1
+    }
+  },
+  {
+    $sort: { orderId: 1 }
+  }
+]);
+
+RESULT:
+{ "orderId": 1, "customerId": "C1001", "customerName": "Alice", "city": "New York", "product": "Laptop", "amount": 500 }
+{ "orderId": 2, "customerId": "C1002", "customerName": "Bob", "city": "Los Angeles", "product": "Phone", "amount": 1200 }
+{ "orderId": 3, "customerId": "C1001", "customerName": "Alice", "city": "New York", "product": "Headphones", "amount": 300 }
+{ "orderId": 4, "customerId": "C1003", "customerName": "Charlie", "city": "Chicago", "product": "Monitor", "amount": 700 }
+{ "orderId": 5, "customerId": "C1004", "customerName": "David", "city": "Houston", "product": "Keyboard", "amount": 400 }
+{ "orderId": 6, "customerId": "C1002", "customerName": "Bob", "city": "Los Angeles", "product": "Tablet", "amount": 800 }
+{ "orderId": 7, "customerId": "C1005", "customerName": "Eve", "city": "Seattle", "product": "Smartwatch", "amount": 900 }
+
+
+3. Find orders where the amount is greater than Rs. 500
+-------------------------------------------------------
+db.orders.aggregate([
+  {
+    $match: {
+      amount: { $gt: 500 }
+    }
+  },
+  {
+    $lookup: {
+      from: "customers",
+      localField: "customerId",
+      foreignField: "_id",
+      as: "customerInfo"
+    }
+  },
+  {
+    $unwind: "$customerInfo"
+  },
+  {
+    $project: {
+      orderId: "$_id",
+      customerId: 1,
+      customerName: "$customerInfo.name",
+      city: "$customerInfo.city",
+      product: 1,
+      amount: 1
+    }
+  },
+  {
+    $sort: { amount: -1 }
+  }
+]);
+
+RESULT:
+{ "orderId": 2, "customerId": "C1002", "customerName": "Bob", "city": "Los Angeles", "product": "Phone", "amount": 1200 }
+{ "orderId": 7, "customerId": "C1005", "customerName": "Eve", "city": "Seattle", "product": "Smartwatch", "amount": 900 }
+{ "orderId": 6, "customerId": "C1002", "customerName": "Bob", "city": "Los Angeles", "product": "Tablet", "amount": 800 }
+{ "orderId": 4, "customerId": "C1003", "customerName": "Charlie", "city": "Chicago", "product": "Monitor", "amount": 700 }
+
+
+4. Calculate the average order amount per customer
+--------------------------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: "$customerId",
+      averageOrderAmount: { $avg: "$amount" },
+      totalAmount: { $sum: "$amount" },
+      orderCount: { $sum: 1 }
+    }
+  },
+  {
+    $lookup: {
+      from: "customers",
+      localField: "_id",
+      foreignField: "_id",
+      as: "customerInfo"
+    }
+  },
+  {
+    $unwind: "$customerInfo"
+  },
+  {
+    $project: {
+      _id: 1,
+      customerName: "$customerInfo.name",
+      city: "$customerInfo.city",
+      averageOrderAmount: { $round: ["$averageOrderAmount", 2] },
+      totalAmount: 1,
+      orderCount: 1
+    }
+  },
+  {
+    $sort: { averageOrderAmount: -1 }
+  }
+]);
+
+RESULT:
+{ "_id": "C1002", "customerName": "Bob", "city": "Los Angeles", "averageOrderAmount": 1000, "totalAmount": 2000, "orderCount": 2 }
+{ "_id": "C1005", "customerName": "Eve", "city": "Seattle", "averageOrderAmount": 900, "totalAmount": 900, "orderCount": 1 }
+{ "_id": "C1003", "customerName": "Charlie", "city": "Chicago", "averageOrderAmount": 700, "totalAmount": 700, "orderCount": 1 }
+{ "_id": "C1004", "customerName": "David", "city": "Houston", "averageOrderAmount": 400, "totalAmount": 400, "orderCount": 1 }
+{ "_id": "C1001", "customerName": "Alice", "city": "New York", "averageOrderAmount": 400, "totalAmount": 800, "orderCount": 2 }
+
+
+5. Retrieve all orders with customer details, ensuring each order has an associated customer record
+---------------------------------------------------------------------------------------------------
+db.orders.aggregate([
+  {
+    $lookup: {
+      from: "customers",
+      localField: "customerId",
+      foreignField: "_id",
+      as: "customerDetails"
+    }
+  },
+  {
+    $match: {
+      "customerDetails": { $ne: [] }
+    }
+  },
+  {
+    $unwind: "$customerDetails"
+  },
+  {
+    $project: {
+      orderId: "$_id",
+      customerId: 1,
+      customerName: "$customerDetails.name",
+      city: "$customerDetails.city",
+      product: 1,
+      amount: 1,
+      orderDate: { $literal: "2024-01-01" }
+    }
+  },
+  {
+    $sort: { orderId: 1 }
+  }
+]);
+
+RESULT:
+{ "orderId": 1, "customerId": "C1001", "customerName": "Alice", "city": "New York", "product": "Laptop", "amount": 500, "orderDate": "2024-01-01" }
+{ "orderId": 2, "customerId": "C1002", "customerName": "Bob", "city": "Los Angeles", "product": "Phone", "amount": 1200, "orderDate": "2024-01-01" }
+{ "orderId": 3, "customerId": "C1001", "customerName": "Alice", "city": "New York", "product": "Headphones", "amount": 300, "orderDate": "2024-01-01" }
+{ "orderId": 4, "customerId": "C1003", "customerName": "Charlie", "city": "Chicago", "product": "Monitor", "amount": 700, "orderDate": "2024-01-01" }
+{ "orderId": 5, "customerId": "C1004", "customerName": "David", "city": "Houston", "product": "Keyboard", "amount": 400, "orderDate": "2024-01-01" }
+{ "orderId": 6, "customerId": "C1002", "customerName": "Bob", "city": "Los Angeles", "product": "Tablet", "amount": 800, "orderDate": "2024-01-01" }
+{ "orderId": 7, "customerId": "C1005", "customerName": "Eve", "city": "Seattle", "product": "Smartwatch", "amount": 900, "orderDate": "2024-01-01" }
+
+
+SUMMARY INSIGHTS:
+================
+
+📊 CUSTOMER-ORDER PERFORMANCE:
+- Total Revenue: Rs. 4,800
+- Average Order Value: Rs. 685.71
+- Total Orders: 7
+- Active Customers: 5 (100% of customers have orders)
+
+📈 TOP PERFORMERS:
+- Best Customer by Total Spending: Bob (Rs. 2,000 - 41.7% of total revenue)
+- Best Customer by Average Order: Bob (Rs. 1,000 per order)
+- Highest Single Order: Bob - Phone (Rs. 1,200)
+- Most Active Customer: Alice & Bob (2 orders each)
+
+🏙️ CITY-WISE ANALYSIS:
+- Los Angeles: Rs. 2,000 (2 orders) - Best performing city
+- Seattle: Rs. 900 (1 order)
+- New York: Rs. 800 (2 orders)
+- Chicago: Rs. 700 (1 order)
+- Houston: Rs. 400 (1 order)
+
+📱 PRODUCT INSIGHTS:
+- Phone generates highest revenue (Rs. 1,200)
+- Smartwatch: Rs. 900
+- Tablet: Rs. 800
+- Monitor: Rs. 700
+- Laptop: Rs. 500
+- Keyboard: Rs. 400
+- Headphones: Rs. 300
+
+📉 ANALYSIS:
+- Bob contributes 41.7% of total revenue despite being 1 of 5 customers
+- Los Angeles generates 41.7% of total revenue
+- 4 out of 7 orders (57%) are above Rs. 500
+- Average customer places 1.4 orders
+- Customer retention: All customers have made purchases
+
+🎯 BUSINESS RECOMMENDATIONS:
+- Focus retention strategies on high-value customers like Bob
+- Expand marketing efforts in Los Angeles region
+- Investigate low performance in Houston market
+- Consider bundling lower-value products (Headphones, Keyboard)
+- Develop premium product lines similar to Phone and Smartwatch
+- Implement loyalty programs for repeat customers like Alice and Bob
